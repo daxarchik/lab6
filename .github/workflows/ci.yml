@@ -1,0 +1,48 @@
+name: Go Quality Gate CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-coverage:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.23'
+
+    - name: Install dependencies
+      run: go mod tidy
+
+    - name: Run Tests with Coverage Profile
+      run: go test -v -coverprofile=coverage.out -covermode=atomic ./...
+
+    - name: Check Code Coverage Threshold (Quality Gate)
+      run: |
+        # Витягуємо загальний відсоток покриття з утиліти go tool cover
+        COVERAGE=$(go tool cover -func=coverage.out | grep total | grep -oE '[0-9]+(\.[0-9]+)?%')
+        echo "Загальне покриття тестами: $COVERAGE"
+        
+        # Перетворюємо у число без знаку % для порівняння
+        COVERAGE_NUM=$(echo "$COVERAGE" | tr -d '%')
+        
+        # Встановлюємо ліміт з ТЗ (60%)
+        THRESHOLD=60.0
+        
+        # Перевіряємо за допомогою awk (для підтримки дробових значень)
+        echo | awk -v cov="$COVERAGE_NUM" -v th="$THRESHOLD" '
+          BEGIN {
+            if (cov < th) {
+              print "ERROR: Покриття тестами (" cov "%) нижче за допустимий ліміт (" th "%).";
+              exit 1;
+            }
+            print "SUCCESS: Quality Gate пройдено успішно!";
+          }
+        '
